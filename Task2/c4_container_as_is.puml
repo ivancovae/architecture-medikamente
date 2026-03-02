@@ -1,0 +1,85 @@
+@startuml C4_Container_Diagram
+
+title C4 Container Diagram: Medikamente (AS-IS)
+
+skinparam defaultTextAlignment center
+
+set separator none
+
+top to bottom direction
+
+!$ICONURL = "https://raw.githubusercontent.com/tupadr3/plantuml-icon-font-sprites/v3.0.0/icons"
+!include $ICONURL/common.puml
+!include $ICONURL/devicons/dotnet.puml
+!include $ICONURL/devicons/java.puml
+!include $ICONURL/devicons/go.puml
+!include $ICONURL/devicons/nodejs.puml
+!include $ICONURL/devicons2/csharp.puml
+
+!include $ICONURL/devicons/postgresql.puml
+!include $ICONURL/font-awesome/server.puml
+!include $ICONURL/font-awesome-5/database.puml
+
+!include <C4/C4_Container>
+
+Boundary(boundaryUsers, "<person>") {
+    Person(patient, "Пациент", "Клиент клиники")
+}
+
+Boundary(boundaryStuff, "<person>") {
+    Person(admin, "Администратор", "Сотрудник ресепшена")
+}
+
+Boundary(boundaryStuff, "<person>") {
+    Person(bookkeeper, "Бухгалтер", "Финансовый учёт")
+}
+
+Boundary(boundaryStuff, "<person>") {
+    Person(doctor, "Врач", "Специалист-медик")
+}
+
+Boundary(boundaryStuff, "<person>") {
+    Person(cassier, "Кассир", "Приём платежей")
+}
+
+Boundary(boundaryStuff, "<person>") {
+    Person(warehouse, "Кладовщик", "Учёт ТМЦ")
+}
+
+Enterprise_Boundary("Medikamente_Boundary", "Medikamente") {
+    System_Boundary(Medikamente.Fileserver_Boundary, "Medikamente Fileserver (Windows Server 2022)") {
+        Container(Medikamente.Journals, "Journals", "Папка", "Excel-файлы журналов записей к специалистам", $tags="legacy")
+
+        Container(Medikamente.PatientsFolder, "Patients", "Папка", "Папки медкарт пациентов", $tags="legacy")
+        Container(Medikamente.PatientsXlsx, "patients.xlsx", "Excel", "Список пациентов (ПДн без шифрования)", $tags="legacy")
+        Container(Medikamente.PatientFiles, "Data files", "Any file", "Файлы медкарт(анкеты, сканы, результаты обследований)", $tags="legacy")
+        
+        Container(Medikamente.LabRegistry, "Laboratory Registry", "Папка", "Реестры анализов по датам", $tags="legacy")
+    }
+    
+    ContainerDb(Medikamente.Bookkeeping.Database, "1С Бухгалтерия", "Файловый режим", "Учёт платежей, зарплата, налоги")
+    ContainerDb(Medikamente.Sklad.Database, "1С Торговля и склад", "Файловый режим", "Учёт ТМЦ")
+
+    System_Ext(Medikamente.Exchange, "Exchange Mail Server", "Microsoft Exchange", "email")
+    System_Ext(Medikamente.Kkm, "ККМ", "Контрольно-кассовая машина", "hardware")
+}
+System_Ext(Medikamente.ExtSystem.Laboratory, "Laboratory", "Лаборатория-партнёр")
+
+Rel(patient, cassier, "Оплата услуг", "наличные/карта")
+Rel(patient, admin, "Регистрация/запись", "устно/по телефону")
+Rel(admin, Medikamente.Journals, "Запись пациентов", "SMB/CIFS")
+Rel(admin, Medikamente.PatientsXlsx, "Регистрация пациентов", "SMB/CIFS")
+Rel(admin, Medikamente.PatientFiles, "Создание папки МК", "SMB/CIFS")
+Rel(doctor, Medikamente.Journals, "Просмотр журнала", "SMB/CIFS")
+Rel(doctor, Medikamente.PatientFiles, "Ведение МК", "SMB/CIFS")
+Rel(bookkeeper, Medikamente.Bookkeeping.Database, "Процессинг платежей", "1С клиент")
+Rel(warehouse, Medikamente.Sklad.Database, "Учёт ТМЦ", "1С клиент")
+Rel(cassier, Medikamente.Kkm, "Принятие оплаты", "")
+
+Rel(Medikamente.Kkm, Medikamente.Bookkeeping.Database, "Информация о платежах", "TCP/IP-OLE")
+Rel(Medikamente.Bookkeeping.Database, Medikamente.Sklad.Database, "Обмен данными", "OLE")
+
+Rel(Medikamente.PatientFiles, Medikamente.ExtSystem.Laboratory, "Направления на анализы", "Веб-интерфейс")
+Rel(Medikamente.ExtSystem.Laboratory, Medikamente.LabRegistry, "Результаты анализов", "Email")
+
+@enduml

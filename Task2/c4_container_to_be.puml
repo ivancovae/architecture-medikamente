@@ -1,0 +1,166 @@
+@startuml C4_Container_Diagram
+
+title C4 Container Diagram: Medikamente (TO-BE)
+
+skinparam defaultTextAlignment center
+
+set separator none
+
+top to bottom direction
+
+!$ICONURL = "https://raw.githubusercontent.com/tupadr3/plantuml-icon-font-sprites/v3.0.0/icons"
+!include $ICONURL/common.puml
+!include $ICONURL/devicons/dotnet.puml
+!include $ICONURL/devicons/java.puml
+!include $ICONURL/devicons/go.puml
+!include $ICONURL/devicons/nodejs.puml
+!include $ICONURL/devicons2/csharp.puml
+
+!include $ICONURL/devicons/postgresql.puml
+!include $ICONURL/font-awesome/server.puml
+!include $ICONURL/font-awesome-5/database.puml
+
+!include <C4/C4_Container>
+
+
+Boundary(boundaryUsers, "<person>") {
+    Person(patient, "Пациент", "Клиент клиники, использует ЛК")
+}
+
+Boundary(boundaryStuff, "<person>") {
+    Person(admin, "Администратор", "Сотрудник ресепшена")
+}
+
+Boundary(boundaryStuff, "<person>") {
+    Person(doctor, "Врач", "Специалист-медик")
+}
+
+Boundary(boundaryStuff, "<person>") {
+    Person(nurse, "Медсестра", "Направления на анализы")
+}
+
+Boundary(boundaryStuff, "<person>") {
+    Person(cashier, "Кассир", "Приём оплаты")
+}
+
+Boundary(boundaryStuff, "<person>") {
+    Person(analyst, "Аналитик", "Бизнес-аналитика")
+}
+
+Boundary(boundaryStuff, "<person>") {
+    Person(bookkeeper, "Бухгалтер", "Финансовый учёт")
+}
+
+Enterprise_Boundary("Medikamente_Boundary", "Medikamente") {
+    System_Boundary(Medikamente.K8s, "Kubernetes Cluster") {
+        Container(Medikamente.Webapp, "Web/Mobile App", $techn="react, react native", "ЛК пациента, интерфейсы сотрудников", $tags="custom", $sprite="react")
+        Container(Medikamente.AuthProxy, "Auth Proxy", "dotnet/csharp", "Управление сессиями, проверка JWT и ИС, RBAC+ABAC", $tags="custom", $sprite="dotnet")
+        
+        Container(Medikamente.CrmApi, "CRM API", "dotnet/csharp", "Пациенты, записи, расписание, направления", $tags="custom", $sprite="dotnet")
+        Container(Medikamente.MedrecordApi, "Med Record API", "dotnet/csharp", "Медкарты, диагнозы, назначения", $tags="custom", $sprite="dotnet")
+        Container(Medikamente.ConsentApi, "Consent Manager API", "dotnet/csharp", "Информированное согласие", $tags="custom", $sprite="dotnet")
+        
+        System_Ext(Medikamente.Keycloak, "Keycloak", "Identity Provider", $tags="third-party")
+        System_Ext(Medikamente.Vault, "HashiCorp Vault", "Secrets Management", $tags="third-party")
+        
+        ContainerDb(Medikamente.Crm.Database, "crm_db", "PostgreSQL", "БД CRM API (patients, appointments, staff, directions)", $tags="third-party")
+        ContainerDb(Medikamente.Medrecord.Database, "medrecord_db", "PostgreSQL", "БД Med Record API (medical_records, diagnoses, prescriptions)", $tags="third-party")
+        ContainerDb(Medikamente.Consent.Database, "consent_db", "PostgreSQL", "БД Consent Manager (consents, audit_log)", $tags="third-party")
+        ContainerDb(Medikamente.Keycloak.Database, "keycloak_db", "PostgreSQL", "БД Keycloak", $tags="third-party")
+        
+        ContainerDb(Medikamente.RedisAuth, "Redis (Auth)", "Cache", "Кэш сессий Auth Proxy", $tags="third-party")
+        ContainerDb(Medikamente.RedisConsent, "Redis (Consent)", "Cache", "Кэш ИС, FERNET-шифрование", $tags="third-party")
+        
+        System_Ext(Medikamente.Minio, "MinIO", "S3 Storage", $tags="third-party")
+        
+        ContainerDb(Medikamente.Elastic, "ElasticSearch", "Log Storage", "Логи всех подов", $tags="third-party")
+        
+        System_Ext(Medikamente.Airflow, "Apache Airflow", "Workflow Orchestration", $tags="third-party")
+        ContainerDb(Medikamente.Clickhouse, "ClickHouse", "Analytics DB", "Слои (raw_data, anonymized, dlp_approved)", $tags="third-party")
+        System_Ext(Medikamente.Openmetadata, "OpenMetadata", "Data Catalog", $tags="third-party")
+        Container(Medikamente.ClassificationEngine, "Classification Engine", "Python/Spark", "Обезличивание ПДн, интеграция с DLP", $tags="custom")
+    }
+
+    System_Boundary("Medikamente.Bookkeeping_Boundary", "VPS: 1С Бухгалтерия") {
+        Container(Medikamente.Bookkeeping, "1С (Бухгалтерия)", "Сервер 1С", "Учёт платежей, зарплата, налоги", $tags="third-party")
+        ContainerDb(Medikamente.Bookkeeping.Database, "1С БД", "PostgreSQL", "БД 1С (Бухгалтерия)", $tags="third-party")
+    }
+
+    System_Boundary("Medikamente.Sklad_Boundary", "VPS: 1С Склад") {
+        Container(Medikamente.Sklad, "1С (Склад)", "Сервер 1С", "Учёт ТМЦ", $tags="third-party")
+        ContainerDb(Medikamente.Sklad.Database, "1С БД", "PostgreSQL", "БД 1С (Склад)", $tags="third-party")
+    }
+
+    System_Boundary("Medikamente.Vps_Boundary", "VPS: Windows Server") {
+        Container(Medikamente.Vps.Ad, "Active Directory", "Windows Server", "Учётные записи сотрудников", $tags="third-party")
+        Container(Medikamente.Vps.Exchange, "MS Exchange", "Windows Server", "Корпоративная почта", $tags="third-party")
+    }
+
+    System_Ext(Medikamente.Kkm, "ККМ", "Контрольно-кассовая машина в филиалах", "hardware")
+
+    System_Ext(Medikamente.Laboratory, "Laboratory Portal", "Веб-портал лаборатории-партнёра")
+    System_Ext(Medikamente.Insurance, "Insurance Portal", "Веб-портал страховой компании (ДМС)")
+    System_Ext(Medikamente.GoogleAuth, "Google Authenticator", "TOTP/HOTP приложение")
+
+    System_Boundary(Medikamente.ParentSoc, "SOC материнской компании") {
+        Container(Medikamente.Maxpatrol, "MaxPatrol SIEM", "Positive Technologies", "Сбор событий ИБ, корреляция, инциденты", $tags="parent-company")
+        Container(Medikamente.Infowatch, "InfoWatch Traffic Monitor", "DLP System", "Контроль утечек данных, сканирование контента", $tags="parent-company")
+    }   
+}
+
+Rel(patient, Medikamente.Webapp, "Запись, просмотр МК, ИС", "HTTPS")
+Rel(admin, Medikamente.Webapp, "Регистрация, записи, ИС", "HTTPS")
+Rel(doctor, Medikamente.Webapp, "Ведение МК", "HTTPS")
+Rel(nurse, Medikamente.Webapp, "Направления, заявки на анализы", "HTTPS")
+Rel(cashier, Medikamente.Webapp, "Поиск записи, оплата", "HTTPS")
+
+Rel(cashier, Medikamente.Bookkeeping, "Формирование счёта", "1С Thin Client")
+Rel(cashier, Medikamente.Kkm, "Приём оплаты", "USB/TCP")
+
+Rel(admin, Medikamente.Insurance, "Заявка ДМС (копипаст)", "Browser")
+Rel(nurse, Medikamente.Laboratory, "Заявка на анализы (копипаст)", "Browser")
+Rel(Medikamente.Webapp, Medikamente.AuthProxy, "Все API-запросы", "HTTPS")
+Rel(Medikamente.AuthProxy, Medikamente.Keycloak, "Аутентификация", "OIDC")
+Rel(Medikamente.AuthProxy, Medikamente.ConsentApi, "Проверка ИС", "gRPC/REST")
+Rel(Medikamente.AuthProxy, Medikamente.CrmApi, "Проксирование", "REST")
+Rel(Medikamente.AuthProxy, Medikamente.MedrecordApi, "Проксирование (с проверкой ИС)", "REST")
+Rel(Medikamente.AuthProxy, Medikamente.Minio, "Проксирование (с проверкой ИС)", "S3 API")
+Rel(Medikamente.AuthProxy, Medikamente.RedisAuth, "Сессии", "Redis Protocol")
+Rel(Medikamente.CrmApi, Medikamente.Crm.Database, "CRUD", "JDBC")
+Rel(Medikamente.CrmApi, Medikamente.Keycloak, "Создание аккаунтов", "Admin API")
+Rel(Medikamente.MedrecordApi, Medikamente.Medrecord.Database, "CRUD", "JDBC")
+Rel(Medikamente.MedrecordApi, Medikamente.Minio, "Документы", "S3 API")
+Rel(Medikamente.ConsentApi, Medikamente.Consent.Database, "CRUD", "JDBC")
+Rel(Medikamente.ConsentApi, Medikamente.RedisConsent, "Кэш ИС", "Redis Protocol")
+Rel(Medikamente.Keycloak, Medikamente.Keycloak.Database, "CRUD", "JDBC")
+Rel(Medikamente.Keycloak, Medikamente.GoogleAuth, "TOTP credential", "QR Code")
+Rel(Medikamente.Keycloak, Medikamente.Vps.Ad, "User Federation", "LDAPS")
+Rel(Medikamente.Vault, Medikamente.AuthProxy, "Секреты", "Vault API")
+Rel(Medikamente.Vault, Medikamente.CrmApi, "Ключи pgcrypto", "Vault API")
+Rel(Medikamente.Vault, Medikamente.MedrecordApi, "Ключи pgcrypto", "Vault API")
+Rel(Medikamente.Vault, Medikamente.ConsentApi, "Ключи FERNET", "Vault API")
+Rel(Medikamente.CrmApi, Medikamente.Elastic, "Логи", "HTTP")
+Rel(Medikamente.MedrecordApi, Medikamente.Elastic, "Логи", "HTTP")
+Rel(Medikamente.AuthProxy, Medikamente.Elastic, "Логи запросов", "HTTP")
+Rel(Medikamente.Airflow, Medikamente.Crm.Database, "Еженощный ETL", "JDBC")
+Rel(Medikamente.Airflow, Medikamente.Medrecord.Database, "Еженощный ETL", "JDBC")
+Rel(Medikamente.Airflow, Medikamente.ClassificationEngine, "Запуск обезличивания", "Python Operator")
+Rel(Medikamente.ClassificationEngine, Medikamente.Infowatch, "Проверка DLP", "REST API")
+Rel(Medikamente.ClassificationEngine, Medikamente.Clickhouse, "raw_data → anonymized → dlp_approved", "JDBC")
+Rel(Medikamente.Airflow, Medikamente.Clickhouse, "Копирование данных", "JDBC")
+Rel(Medikamente.Openmetadata, Medikamente.Clickhouse, "Метаданные", "JDBC")
+Rel(Medikamente.Openmetadata, Medikamente.Crm.Database, "Метаданные", "JDBC")
+Rel(Medikamente.Openmetadata, Medikamente.Medrecord.Database, "Метаданные", "JDBC")
+Rel(Medikamente.Airflow, Medikamente.Openmetadata, "Проверка схемы", "REST API")
+Rel(analyst, Medikamente.Clickhouse, "Запросы (dlp_approved)", "JDBC/HTTP")
+Rel(bookkeeper, Medikamente.Bookkeeping, "Учёт", "1С Thin Client")
+Rel(Medikamente.Bookkeeping, Medikamente.Bookkeeping.Database, "CRUD", "JDBC")
+Rel(Medikamente.Sklad, Medikamente.Sklad.Database, "CRUD", "JDBC")
+Rel(Medikamente.Bookkeeping, Medikamente.Sklad, "Обмен", "COM/OLE")
+Rel(Medikamente.Bookkeeping, Medikamente.Kkm, "Платежи", "TCP/IP")
+Rel(Medikamente.Elastic, Medikamente.Maxpatrol, "События безопасности", "Syslog/API")
+Rel(Medikamente.AuthProxy, Medikamente.Maxpatrol, "События аутентификации", "Syslog")
+Rel(Medikamente.Minio, Medikamente.Infowatch, "Сканирование файлов", "ICAP")
+Rel(Medikamente.Clickhouse, Medikamente.Infowatch, "Аудит выгрузок", "REST API")
+
+@enduml

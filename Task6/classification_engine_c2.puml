@@ -1,0 +1,101 @@
+@startuml C4_Container_Diagram
+
+title Classification Engine — C2 Container Diagram
+
+skinparam defaultTextAlignment center
+
+set separator none
+
+top to bottom direction
+
+!$ICONURL = "https://raw.githubusercontent.com/tupadr3/plantuml-icon-font-sprites/v3.0.0/icons"
+!include $ICONURL/common.puml
+!include $ICONURL/devicons/dotnet.puml
+!include $ICONURL/devicons/java.puml
+!include $ICONURL/devicons/go.puml
+!include $ICONURL/devicons/nodejs.puml
+!include $ICONURL/devicons2/csharp.puml
+
+!include $ICONURL/devicons/postgresql.puml
+!include $ICONURL/font-awesome/server.puml
+!include $ICONURL/font-awesome-5/database.puml
+
+!include <C4/C4_Container>
+
+
+System_Boundary(Medikamente.Top.Boundary, "Medikamente Data Top") {
+    together {
+        ContainerDb(Medikamente.CRM.Database, "CRM DB", "PostgreSQL", "Пациенты, записи", $tags="storage")
+        ContainerDb(Medikamente.Med.Database, "Med Record DB", "PostgreSQL", "Медкарты, диагнозы", $tags="storage")
+        ContainerDb(Medikamente.MinioSrc.Database, "MinIO medrecords", "S3", "Файлы МК", $tags="storage")
+        Container(Medikamente.Openmetadata, "OpenMetadata", "Data Catalog", "Схема, теги", $tags="third-party")
+    }
+}
+
+Medikamente.CRM.Database -[hidden]r-> Medikamente.Med.Database
+Medikamente.Med.Database -[hidden]r-> Medikamente.MinioSrc.Database
+Medikamente.MinioSrc.Database -[hidden]r-> Medikamente.Openmetadata
+
+System_Boundary(Medikamente.Airflow, "Apache Airflow") {    
+    System_Boundary(Medikamente.ETL.Boundary, "Medikamente ETL for ClickHouse ") {
+        together {
+            Container(Medikamente.SchemaDiscovery, "1. Schema\nDiscovery", "Python", "Проверка схемы", $tags="engine")
+            Container(Medikamente.ChLoaderRaw, "2. Load\nraw_data", "Python", "INSERT в raw", $tags="engine")
+            Container(Medikamente.ExtraFilter, "3. Extra\nFilter", "Python", "ВИЧ/психиатрия", $tags="engine")
+            Container(Medikamente.DataAnonymizer, "4. Anonymizer", "Python", "SHA-256, FPE", $tags="engine")
+            Container(Medikamente.Dlp, "5. DLP\nCheck", "Python", "Проверка ПДн", $tags="engine")
+            Container(Medikamente.ChLoaderApproved, "6. Load\napproved", "Python", "INSERT в слои", $tags="engine")
+        }
+    }
+    
+    System_Boundary(Medikamente.ETL.Boundary, "Medikamente ETL for Files") {
+        together {
+            Container(Medikamente.FileScanner, "1. File\nScanner", "Python", "Список файлов", $tags="engine")
+            Container(Medikamente.FileAnonymizer, "2. File\nAnonymizer", "Python", "Blur, редакция", $tags="engine")
+            Container(Medikamente.DlpFiles, "3. DLP Check\nFiles", "Python", "Проверка файлов", $tags="engine")
+            Container(Medikamente.FileCopier, "4. File\nCopier", "Python", "COPY approved", $tags="engine")
+        }
+    }
+}
+
+Container(Medikamente.Infowatch, "InfoWatch\nTraffic Monitor", "DLP System", "Проверка на ПДн", $tags="parent-company")
+
+System_Boundary(Medikamente.Bottom.Boundary, "Medikamente Data Bottom") {
+    together {
+        ContainerDb(Medikamente.ChRaw.Database, "raw_data", "ClickHouse", "С ПДн (admin)", $tags="storage")
+        ContainerDb(Medikamente.ChAnon.Database, "anonymized", "ClickHouse", "Обезличенные", $tags="storage")
+        ContainerDb(Medikamente.ChApproved.Database, "dlp_approved", "ClickHouse", "Без ПДн", $tags="storage")
+        ContainerDb(Medikamente.MinioApproved.Database, "dlp_approved\n_files", "MinIO", "Файлы без ПДн", $tags="storage")
+    }
+}
+
+Medikamente.ChRaw.Database -[hidden]r-> Medikamente.ChAnon.Database
+Medikamente.ChAnon.Database -[hidden]r-> Medikamente.ChApproved.Database
+Medikamente.ChApproved.Database -[hidden]r-> Medikamente.MinioApproved.Database
+
+Medikamente.SchemaDiscovery -r-> Medikamente.ChLoaderRaw : ""
+Medikamente.ChLoaderRaw -r-> Medikamente.ExtraFilter : ""
+Medikamente.ExtraFilter -r-> Medikamente.DataAnonymizer : ""
+Medikamente.DataAnonymizer -r-> Medikamente.Dlp : ""
+Medikamente.Dlp -r-> Medikamente.ChLoaderApproved : ""
+
+Medikamente.FileScanner -r-> Medikamente.FileAnonymizer : ""
+Medikamente.FileAnonymizer -r-> Medikamente.DlpFiles : ""
+Medikamente.DlpFiles -r-> Medikamente.FileCopier : ""
+
+Rel_D(Medikamente.CRM.Database, Medikamente.SchemaDiscovery, "SELECT", "JDBC")
+Rel_D(Medikamente.Med.Database, Medikamente.SchemaDiscovery, "SELECT", "JDBC")
+Rel_D(Medikamente.Openmetadata, Medikamente.SchemaDiscovery, "Теги", "REST")
+
+Rel_D(Medikamente.MinioSrc.Database, Medikamente.FileScanner, "LIST", "S3 API")
+
+Rel_D(Medikamente.ChLoaderRaw, Medikamente.ChRaw.Database, "INSERT")
+Rel_D(Medikamente.ChLoaderApproved, Medikamente.ChAnon.Database, "INSERT")
+Rel_D(Medikamente.ChLoaderApproved, Medikamente.ChApproved.Database, "INSERT")
+
+Rel_D(Medikamente.FileCopier, Medikamente.MinioApproved.Database, "COPY")
+
+Rel_R(Medikamente.Dlp, Medikamente.Infowatch, "REST API")
+Rel_R(Medikamente.DlpFiles, Medikamente.Infowatch, "REST API")
+
+@enduml
